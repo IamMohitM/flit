@@ -13,6 +13,13 @@ A free, open source window switcher for Mac. Press ⌘ Tab, see your windows, an
 You need macOS 14 or later and a Mac with Apple silicon.
 
 1. [Download Flit](https://github.com/IamMohitM/flit/releases/latest/download/Flit.dmg), open it, drag Flit to your Applications folder and open it from there.
+
+   Or install it with [Homebrew](https://brew.sh), then open it from Applications:
+
+   ```bash
+   brew install --cask iammohitm/tap/flit
+   ```
+
 2. Allow **Accessibility** when asked (macOS 27 calls it Device Control and Data Access). Flit needs it to see and switch windows.
 3. Allow **Screen Recording** if you want window previews. This one is optional.
 
