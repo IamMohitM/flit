@@ -528,6 +528,8 @@ final class SwitcherController {
         switch action {
         case .quit: app.running.terminate()
         case .hide: if app.running.isHidden { app.running.unhide() } else { app.running.hide() }
+        // With no window to close, closing the tile can only mean the app itself.
+        case .close where entry.window == nil: app.running.terminate()
         case .close:
             guard let element = entry.window?.element else { return }
             app.queue.async { element.press(kAXCloseButtonAttribute) }

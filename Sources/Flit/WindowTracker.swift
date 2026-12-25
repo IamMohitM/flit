@@ -11,6 +11,7 @@ final class TrackedApp {
     let name: String
     let bundleID: String
     var observer: AXObserver?
+    var stateTokens: [NSKeyValueObservation] = []
     var badge: String?
     var lastUsed = Int.min
     /// Window ids already searched for on other Spaces, so each is only tried once.
@@ -120,12 +121,25 @@ final class WindowTracker {
         guard pid > 0, pid != getpid(), apps[pid] == nil, running.activationPolicy != .prohibited else { return }
         let app = TrackedApp(running)
         apps[pid] = app
+        // Some apps, such as Phone and Messages, turn into background apps as they quit,
+        // and macOS then never posts the termination notification. These properties always change.
+        app.stateTokens = [
+            running.observe(\.activationPolicy) { [weak self] _, _ in DispatchQueue.main.async { self?.onChange?() } },
+            running.observe(\.isTerminated) { [weak self, weak app] running, _ in
+                guard running.isTerminated else { return }
+                DispatchQueue.main.async {
+                    guard let self, let app, self.apps[app.pid] === app else { return }
+                    self.remove(pid: app.pid)
+                }
+            },
+        ]
         onAppAdded?(app)
         subscribe(app, attempt: 0)
     }
 
     private func remove(pid: pid_t) {
         guard let app = apps.removeValue(forKey: pid) else { return }
+        app.stateTokens = []
         if let source = app.observer.map(AXObserverGetRunLoopSource) { CFRunLoopRemoveSource(observerLoop, source, .defaultMode) }
         windows = windows.filter { $0.value.app.pid != pid }
         onChange?()
