@@ -1,6 +1,7 @@
 #if FLIT_SELFTEST
 import AppKit
 import ApplicationServices
+import FlitKit
 
 /// Compiled only with -DFLIT_SELFTEST. Presses the real shortcuts and checks which window ends up in front.
 enum SelfTest {
@@ -20,6 +21,36 @@ enum SelfTest {
         let pid = app?.processIdentifier ?? 0
         let w = AXUIElementCreateApplication(pid).element(kAXFocusedWindowAttribute).flatMap(SkyLight.windowID) ?? 0
         return (app?.localizedName ?? "?", pid, w)
+    }
+
+    /// `Flit --panel-test`: opens the switcher with a panel that will not appear and checks that it recovers.
+    /// Presses no keys and changes no focus, so it can run beside an installed Flit.
+    static func panelTest() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.finishLaunching()
+        let tracker = WindowTracker(), controller = SwitcherController(settings: Settings(), tracker: tracker, tap: HotkeyTap())
+        tracker.start()
+        func spin(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        var failed = false
+        func open(_ name: String, replaced: Bool) {
+            let before = controller.testPanel.number
+            controller.handle(.begin(id: "apps", reverse: false), event: nil)
+            spin(0.5)
+            let now = controller.testPanel
+            let ok = now.onScreen && now.alpha == 1 && now.hasContent && (now.number != before) == replaced
+            if !ok { failed = true }
+            say("\(ok ? "PASS" : "FAIL") \(name): panel \(before) -> \(now.number), on screen \(now.onScreen), alpha \(now.alpha), content \(now.hasContent)")
+            controller.cancel()
+            spin(0.3)
+            if controller.testPanel.onScreen { failed = true; say("FAIL \(name): panel still on screen after closing") }
+        }
+        spin(1)
+        open("healthy panel is kept", replaced: false)
+        controller.testLosePanel()
+        open("lost panel is replaced", replaced: true)
+        open("replacement keeps working", replaced: false)
+        exit(failed ? 1 : 0)
     }
 
     static func run(tracker: WindowTracker, controller: SwitcherController) {
