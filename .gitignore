@@ -1,0 +1,9 @@
+# Build output
+.build/
+.build-*/
+build/
+.swiftpm/
+DerivedData/
+
+# OS clutter
+.DS_Store
