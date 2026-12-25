@@ -10,17 +10,21 @@ A free, open source window switcher for Mac. Press ⌘ Tab, see your windows, an
 
 ## Install
 
-You need macOS 14 or later. There is no ready-made download yet, so for now you build it yourself with [Xcode](https://developer.apple.com/xcode/) installed:
+You need macOS 14 or later and a Mac with Apple silicon.
+
+1. [Download Flit](https://github.com/IamMohitM/flit/releases/latest/download/Flit.dmg), open it, drag Flit to your Applications folder and open it from there.
+2. Allow **Accessibility** when asked (macOS 27 calls it Device Control and Data Access). Flit needs it to see and switch windows.
+3. Allow **Screen Recording** if you want window previews. This one is optional.
+
+### Build it yourself
+
+With [Xcode](https://developer.apple.com/xcode/) installed, this makes `build/Flit.app` for your Mac's own chip:
 
 ```bash
 git clone https://github.com/IamMohitM/flit.git
 cd flit
 ./scripts/build.sh
 ```
-
-1. Move `build/Flit.app` to your Applications folder and open it.
-2. Allow **Accessibility** when asked (macOS 27 calls it Device Control and Data Access). Flit needs it to see and switch windows.
-3. Allow **Screen Recording** if you want window previews. This one is optional.
 
 ## Shortcuts
 

@@ -3,6 +3,8 @@
 # so macOS keeps the permissions you granted when you rebuild.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# CI sets BUILD_NUMBER, so each release gets its own version: 1.0.1, 1.0.2 and so on.
+version="1.0${BUILD_NUMBER:+.$BUILD_NUMBER}"
 # Stamp the current SDK version. Without this SwiftPM records the minimum macOS version instead,
 # and macOS falls back to its old look: no blur, no Liquid Glass controls.
 sdk="$(xcrun --sdk macosx --show-sdk-version)"
@@ -23,7 +25,7 @@ if [ ! -f build/Flit.icns ] || [ scripts/icon.swift -nt build/Flit.icns ]; then
     rm -rf build/Flit.iconset
 fi
 cp build/Flit.icns "$app/Contents/Resources/"
-cat > "$app/Contents/Info.plist" <<'PLIST'
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -32,8 +34,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>Flit</string>
 <key>CFBundleIconFile</key><string>Flit</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>${BUILD_NUMBER:-1}</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
