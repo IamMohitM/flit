@@ -209,6 +209,9 @@ final class Agent: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
+#if FLIT_SELFTEST
+if CommandLine.arguments.contains("--panel-test") { SelfTest.panelTest() }
+#endif
 if CommandLine.arguments.contains("--demo") {
     Demo.run()
 } else {

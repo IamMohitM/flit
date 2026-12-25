@@ -20,7 +20,7 @@ final class SwitcherController {
     private let previews = Previews()
     private let peek = Peek()
     private let surface = SwitcherSurface()
-    private let panel: NSPanel
+    private var panel = SwitcherController.makePanel()
     private var dimmer: NSWindow?
 
     private var profile: Profile?
@@ -43,16 +43,6 @@ final class SwitcherController {
         self.settings = settings
         self.tracker = tracker
         self.tap = tap
-        panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .popUpMenu
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.animationBehavior = .none
-        panel.acceptsMouseMovedEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         panel.contentView = surface
         surface.switcher.onHover = { [weak self] i in
             guard let self, self.settings.controls.hoverSelects else { return }
@@ -71,6 +61,24 @@ final class SwitcherController {
             self?.act([.close, .minimize, .fullscreen][button.rawValue], on: i)
         }
         tracker.onChange = { [weak self] in self?.listChanged() }
+    }
+
+    private static func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        configure(panel)
+        return panel
+    }
+
+    private static func configure(_ panel: NSPanel) {
+        panel.level = .popUpMenu
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.animationBehavior = .none
+        panel.acceptsMouseMovedEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
     }
 
     var isActive: Bool { profile != nil }
@@ -384,7 +392,35 @@ final class SwitcherController {
             clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in self?.cancel() }
             CATransaction.flush()
             Log.time("show panel", since: start)
+            checkPanelAppeared()
         }
+    }
+
+    /// The window server can lose track of a long-lived panel: it stays off screen and in no Space however often it is
+    /// ordered front, while new windows still work. Checks each time the panel opens, and replaces a lost one.
+    private func checkPanelAppeared() {
+        let shownPanel = panel
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            guard let self, visible, panel === shownPanel, !Self.isOnScreen(shownPanel) else { return }
+            NSLog("Flit: the switcher panel did not appear, replacing it")
+            replacePanel(with: Self.makePanel())
+            render()
+            panel.orderFrontRegardless()
+            CATransaction.flush()
+        }
+    }
+
+    private func replacePanel(with new: NSPanel) {
+        let old = panel
+        old.contentView = nil
+        old.orderOut(nil)
+        new.contentView = surface
+        panel = new
+    }
+
+    private static func isOnScreen(_ window: NSWindow) -> Bool {
+        let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]]
+        return info?.first?[kCGWindowIsOnscreen as String] as? Bool ?? false
     }
 
     private func select(_ i: Int) {
@@ -504,6 +540,18 @@ final class SwitcherController {
     }
 
     #if FLIT_SELFTEST
+    /// Refuses to come on screen, like a panel the window server has lost.
+    private final class LostPanel: NSPanel {
+        override func orderFrontRegardless() {}
+    }
+    func testLosePanel() {
+        let lost = LostPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        Self.configure(lost)
+        replacePanel(with: lost)
+    }
+    var testPanel: (number: Int, onScreen: Bool, alpha: CGFloat, hasContent: Bool) {
+        (panel.windowNumber, Self.isOnScreen(panel), panel.alphaValue, surface.window === panel && !surface.switcher.items.isEmpty)
+    }
     func testSnapshot() -> (list: [(id: UInt32, app: String)], selection: Int) { (shown.map { ($0.id, $0.app.name) }, selection) }
     #endif
 
