@@ -122,6 +122,7 @@ final class Agent: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         IPC.askScreenRecording.observe { _ in _ = CGRequestScreenCaptureAccess() }
         IPC.relaunch.observe { [weak self] _ in self?.relaunch() }
+        IPC.quit.observe { _ in NSApp.terminate(nil) }
     }
 
     private func sendStatus() {

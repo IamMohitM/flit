@@ -23,7 +23,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
         if let icon = Bundle.main.image(forResource: "Flit") { NSApp.applicationIconImage = icon }
         NSApp.activate()
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    /// Closing the window ends only this process. Quitting, with ⌘ Q or from the Dock, ends the switcher too.
+    private var windowClosed = false
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { windowClosed = true; return true }
+    func applicationWillTerminate(_ note: Notification) { if !windowClosed { IPC.quit.post() } }
 }
 
 @MainActor
