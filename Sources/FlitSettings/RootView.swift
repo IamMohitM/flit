@@ -416,6 +416,8 @@ struct AppsPage: View {
 // MARK: - General
 
 struct GeneralPage: View {
+    /// Set this once the page is live, for example "https://github.com/sponsors/IamMohitM". While nil, the row is hidden.
+    static let donationPage: URL? = nil
     @EnvironmentObject var model: Model
     @State private var problem: String?
     var body: some View {
@@ -425,6 +427,10 @@ struct GeneralPage: View {
                 Toggle("Open at login", isOn: g.launchAtLogin)
                 Toggle("Show in menu bar", isOn: g.showMenuBarIcon)
             } footer: { Text("With the menu bar icon off, open Flit again from Applications to get back here.") }
+            Section {
+                updateRow
+                Toggle("Check for updates every day", isOn: g.checkForUpdates)
+            } footer: { Text("Checking asks GitHub for the latest version. New versions show up here and in the menu bar, and install only when you choose to.") }
             Section {
                 Toggle("Window previews", isOn: g.thumbnails)
                 Choice("Keep previews in memory", g.keepPreviews, [(0, "Never"), (20, "20 seconds"), (120, "2 minutes"), (-1, "Always")])
@@ -439,9 +445,37 @@ struct GeneralPage: View {
                 }
                 Button("Reset Everything", role: .destructive) { model.settings = Settings() }
             }
+            if let page = Self.donationPage {
+                Section {
+                    LabeledContent("Flit is free. If you like it, you can support it.") {
+                        Button("Donate…") { NSWorkspace.shared.open(page) }
+                    }
+                } footer: { Text("Opens in your browser.") }
+            }
         }
         .formStyle(.grouped)
         .alert("Could not import", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
+    }
+
+    @ViewBuilder private var updateRow: some View {
+        LabeledContent {
+            switch model.update {
+            case .available(let release): Button("Update and Relaunch") { model.install(release) }.buttonStyle(.borderedProminent)
+            case .checking, .installing: ProgressView().controlSize(.small)
+            case .failed: HStack { Button("Open Download Page") { NSWorkspace.shared.open(Updater.releasesPage) }; Button("Try Again", action: model.checkForUpdates) }
+            case .idle, .current: Button("Check for Updates", action: model.checkForUpdates)
+            }
+        } label: {
+            Text("Flit \(Updater.currentVersion)")
+            switch model.update {
+            case .idle: EmptyView()
+            case .checking: Text("Checking…")
+            case .current: Text("You have the latest version.")
+            case .available(let release): Text("Flit \(release.version) is available.")
+            case .installing(let release): Text("Installing Flit \(release.version)…")
+            case .failed(let problem): Text(problem)
+            }
+        }
     }
 
     private func export() {
@@ -479,7 +513,7 @@ struct PermissionsPage: View {
             Section {
                 row(Self.controlName, "Required: Flit does nothing without it. It lets Flit see your shortcuts, list your windows and bring them forward. macOS gives this as one broad permission, which also covers reading and controlling other apps.", granted: model.accessibility, message: .askAccessibility, pane: "Privacy_Accessibility")
                 row("Screen Recording", "Optional. Used only to draw window previews. Without it you see app icons.", granted: model.screenRecording, message: .askScreenRecording, pane: "Privacy_ScreenCapture")
-            } footer: { Text("Flit makes no network connections. Key presses and previews are never saved.") }
+            } footer: { Text("Flit goes online only to check for and download updates. Key presses and previews are never saved.") }
             if model.accessibility {
                 Section {
                     LabeledContent(model.agentRunning ? "Flit is running." : "Flit has not started yet.") {

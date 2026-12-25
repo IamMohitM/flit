@@ -1,0 +1,84 @@
+# Every push to main (so every merged pull request) is tested, built, signed, notarised and
+# published as the latest GitHub release. The download link never changes:
+# https://github.com/IamMohitM/flit/releases/latest/download/Flit.dmg
+#
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   DEVELOPER_ID_P12       Developer ID Application certificate and key, exported as .p12, in base64
+#   DEVELOPER_ID_PASSWORD  the password chosen when exporting the .p12
+#   NOTARY_KEY             contents of an App Store Connect team API key (.p8) with Developer access
+#   NOTARY_KEY_ID          that key's ID
+#   NOTARY_ISSUER_ID       the issuer ID shown above the list of keys
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One release at a time, so an older build can't finish last and become "latest".
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27 # Apple silicon, with the macOS 27 SDK
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test
+        run: swift test
+
+      - name: Load signing certificate and notary key
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          for name in DEVELOPER_ID_P12 DEVELOPER_ID_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID; do
+            if [ -z "${!name}" ]; then echo "::error::Secret $name is not set. See the top of release.yml."; exit 1; fi
+          done
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          printf %s "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$DEVELOPER_ID_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/certificate.p12"
+
+      - name: Build, sign and notarise
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          NOTARY_KEY_FILE: ${{ runner.temp }}/notary.p8
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: scripts/release.sh
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' build/Flit.app/Contents/Info.plist)"
+          cp "build/Flit-$version.dmg" build/Flit.dmg
+          gh release create "v$version" build/Flit.dmg --target "$GITHUB_SHA" --title "Flit $version" --generate-notes --latest
+
+      - name: Remove signing files
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8"

@@ -23,7 +23,18 @@ final class Delegate: NSObject, NSApplicationDelegate {
         if let icon = Bundle.main.image(forResource: "Flit") { NSApp.applicationIconImage = icon }
         NSApp.activate()
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    /// Closing the window ends only this process. Quitting, with ⌘ Q or from the Dock, ends the switcher too.
+    private var windowClosed = false
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { windowClosed = true; return true }
+    /// Set while an update installs. Quitting waits for it, so a half-finished install leaves nothing behind.
+    static var installing = false { didSet { if !installing, quitting { NSApp.reply(toApplicationShouldTerminate: true) } } }
+    private static var quitting = false
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        guard Self.installing else { return .terminateNow }
+        Self.quitting = true
+        return .terminateLater
+    }
+    func applicationWillTerminate(_ note: Notification) { if !windowClosed { IPC.quit.post() } }
 }
 
 @MainActor
@@ -36,6 +47,7 @@ final class Model: ObservableObject {
     @Published var agentRunning = false
     /// The shortcut being recorded, if any.
     @Published var recording: String?
+    @Published var update = UpdateState.idle
     private var localMonitor: Any?
 
     init() {
@@ -54,7 +66,40 @@ final class Model: ObservableObject {
             guard let code = info["keyCode"].flatMap(Int.init), let mods = info["modifiers"].flatMap(Int.init) else { return }
             MainActor.assumeIsolated { self?.finishRecording(KeyCombo(keyCode: code, modifiers: KeyModifiers(rawValue: mods))) }
         }
+        IPC.checkForUpdates.observe { [weak self] _ in
+            MainActor.assumeIsolated { self?.page = .general; self?.checkForUpdates() }
+        }
         IPC.queryStatus.post()
+        if args.contains("--check-for-updates") || settings.general.checkForUpdates { checkForUpdates() }
+    }
+
+    enum UpdateState: Equatable {
+        case idle, checking, current, available(Updater.Release), installing(Updater.Release), failed(String)
+        var busy: Bool {
+            switch self {
+            case .checking, .installing: return true
+            default: return false
+            }
+        }
+    }
+
+    func checkForUpdates() {
+        guard !update.busy else { return }
+        update = .checking
+        Task {
+            do { update = try await Updater.check().map { .available($0) } ?? .current } catch { update = .failed(error.localizedDescription) }
+        }
+    }
+
+    func install(_ release: Updater.Release) {
+        guard !update.busy else { return }
+        update = .installing(release)
+        Delegate.installing = true
+        Task {
+            defer { Delegate.installing = false }
+            // The switcher closes this window too, then opens the new version.
+            do { try await Updater.install(release); IPC.relaunch.post() } catch { update = .failed(error.localizedDescription) }
+        }
     }
 
     static let reverseSuffix = "/reverse"
