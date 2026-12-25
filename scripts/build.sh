@@ -39,8 +39,10 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
-identity="$(security find-identity -v -p codesigning | awk '/Apple Development|Developer ID Application/{print $2; exit}')"
-codesign --force --options runtime --sign "${identity:--}" "$app/Contents/MacOS/FlitSettings"
-codesign --force --options runtime --sign "${identity:--}" "$app"
+identity="${SIGN_ID:-$(security find-identity -v -p codesigning | awk '/Apple Development|Developer ID Application/{print $2; exit}')}"
+sign=(codesign --force --options runtime --sign "${identity:--}")
+if [ -n "${TIMESTAMP:-}" ]; then sign+=(--timestamp); fi
+"${sign[@]}" "$app/Contents/MacOS/FlitSettings"
+"${sign[@]}" "$app"
 codesign --verify --strict "$app"
 echo "Built $app ($(du -sh "$app" | cut -f1 | tr -d ' '))"

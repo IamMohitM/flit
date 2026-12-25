@@ -1,31 +1,51 @@
 # Flit
 
-A small, native window switcher for macOS 14 and later. Swift, no dependencies, no network connections.
+A free, open source window switcher for Mac. Press ⌘ Tab, see your windows, and pick the one you want.
 
-    ./scripts/build.sh      # builds build/Flit.app
-    swift test              # runs the tests
+- See a preview of each window before you switch
+- Search your windows by name
+- Close, minimise, hide or quit without leaving the switcher
+- Choose thumbnails, icons or a list
+- Small, with no dependencies and no internet connections
 
-Move `build/Flit.app` to Applications, open it, and allow Accessibility (called Device Control and Data Access on macOS 27). Screen Recording is optional and only used to draw previews.
+## Install
 
-## Keys
+You need macOS 14 or later. There is no ready-made download yet, so for now you build it yourself with [Xcode](https://developer.apple.com/xcode/) installed:
 
-| Key | Action |
+```bash
+git clone https://github.com/IamMohitM/flit.git
+cd flit
+./scripts/build.sh
+```
+
+1. Move `build/Flit.app` to your Applications folder and open it.
+2. Allow **Accessibility** when asked (macOS 27 calls it Device Control and Data Access). Flit needs it to see and switch windows.
+3. Allow **Screen Recording** if you want window previews. This one is optional.
+
+## Shortcuts
+
+| Press | To |
 | --- | --- |
-| ⌘ Tab | Applications |
-| ⌥ Tab | Windows of the current app |
-| ⌘ ` or ⌥ ` | Go backwards while the switcher is open. ⇧ works too |
-| Arrows, 1–9 | Move, jump |
-| / | Search by title or app |
-| W M H Q F | Close, minimize, hide, quit, full screen |
-| Return, Esc | Switch, cancel |
+| ⌘ Tab | Switch between apps |
+| ⌥ Tab | Switch between windows of the current app |
+| ⌘ ` or ⌥ ` | Go backwards while the switcher is open |
+| Arrow keys, 1–9 | Move to a window |
+| / | Search |
+| W, M, H, Q, F | Close, minimise, hide, quit, full screen |
+| Return | Switch |
+| Esc | Cancel |
 
-Everything can be changed in Settings, or in `~/Library/Application Support/Flit/settings.json`, which is reloaded when you save it.
+You can change all of these in Settings.
 
-## How it is built
+## Good to know
 
-- `Sources/Flit` is the background agent. It keeps a live window list from accessibility notifications, so opening the switcher does not scan. Previews are captured on demand, shrunk at once, and freed after 20 idle seconds.
-- `Sources/FlitSettings` is the settings window. It is a separate process, so its memory is freed when it closes.
-- `Sources/FlitKit` is shared: settings, layout, the hotkey state machine and the switcher view.
+- Flit uses some private macOS features, so it can't be on the Mac App Store, and a macOS update could break parts of it.
+- Quitting Flit gives you the normal ⌘ Tab back straight away.
 
-macOS has no public API for Spaces, capturing minimized windows or raising a single window, so `SkyLight.swift` uses private ones, looked up at run time. That rules out the Mac App Store, and a macOS update could disable those features.
-Shortcuts are read with an event tap and nothing is changed system-wide, so quitting Flit restores ⌘ Tab immediately.
+## Problems and changes
+
+If something doesn't work, [open an issue](https://github.com/IamMohitM/flit/issues) and include your macOS version. To change the code, open a pull request. Run `swift test` first.
+
+## Licence
+
+[MIT](LICENSE)
