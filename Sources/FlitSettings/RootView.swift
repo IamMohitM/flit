@@ -416,6 +416,8 @@ struct AppsPage: View {
 // MARK: - General
 
 struct GeneralPage: View {
+    /// Set this once the page is live, for example "https://github.com/sponsors/IamMohitM". While nil, the row is hidden.
+    static let donationPage: URL? = nil
     @EnvironmentObject var model: Model
     @State private var problem: String?
     var body: some View {
@@ -438,6 +440,13 @@ struct GeneralPage: View {
                     HStack { Button("Import…", action: load); Button("Export…", action: export) }
                 }
                 Button("Reset Everything", role: .destructive) { model.settings = Settings() }
+            }
+            if let page = Self.donationPage {
+                Section {
+                    LabeledContent("Flit is free. If you like it, you can support it.") {
+                        Button("Donate…") { NSWorkspace.shared.open(page) }
+                    }
+                } footer: { Text("Opens in your browser.") }
             }
         }
         .formStyle(.grouped)
