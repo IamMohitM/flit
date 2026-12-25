@@ -13,6 +13,8 @@ final class Agent: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var running = false
     private var paused = false
     private var recordingTimeout: DispatchWorkItem?
+    private var updateTimer: Timer?
+    private var update: Updater.Release?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
@@ -70,6 +72,26 @@ final class Agent: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusItem = nil
         }
         applyLoginItem(s.general.launchAtLogin)
+        applyUpdateChecks(s.general.checkForUpdates)
+    }
+
+    /// Looks now and then once a day. A new version shows up in the menu; nothing installs by itself.
+    private func applyUpdateChecks(_ wanted: Bool) {
+        guard wanted != (updateTimer != nil) else { return }
+        updateTimer?.invalidate()
+        updateTimer = nil
+        guard wanted else { return update = nil }
+        let look = { [weak self] in
+            _ = Task { @MainActor in
+                // Offline is normal here, so failures stay quiet and keep the last answer.
+                guard let found = try? await Updater.check() else { return }
+                self?.update = found
+            }
+        }
+        let timer = Timer.scheduledTimer(withTimeInterval: 86_400, repeats: true) { _ in look() }
+        timer.tolerance = 3_600
+        updateTimer = timer
+        look()
     }
 
     private func applyLoginItem(_ wanted: Bool) {
@@ -133,7 +155,7 @@ final class Agent: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func relaunch() {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "sleep 0.6; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        task.arguments = ["-c", "while kill -0 $1 2>/dev/null; do sleep 0.1; done; /usr/bin/open \"$0\"", Bundle.main.bundlePath, "\(getpid())"]
         try? task.run()
         NSApp.terminate(nil)
     }
@@ -159,6 +181,7 @@ final class Agent: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if !running { add("Flit Is Off: Permission Needed…", #selector(openPermissions)) }
         add("Settings…", #selector(openSettingsMenu), ",")
+        add(update.map { "Update to Flit \($0.version)…" } ?? "Check for Updates…", #selector(checkForUpdates))
         add(paused ? "Resume Flit" : "Pause Flit", #selector(togglePause))
         menu.addItem(.separator())
         add("Quit Flit", #selector(quit), "q")
@@ -166,10 +189,14 @@ final class Agent: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openPermissions() { openSettings(page: "permissions") }
     @objc private func openSettingsMenu() { openSettings() }
+    @objc private func checkForUpdates() {
+        if settingsProcess?.isRunning == true { IPC.checkForUpdates.post() }
+        openSettings(page: "general", checkForUpdates: true)
+    }
     @objc private func togglePause() { paused.toggle(); statusItem?.button?.appearsDisabled = paused; updateSuppression() }
     @objc private func quit() { NSApp.terminate(nil) }
 
-    private func openSettings(page: String? = nil) {
+    private func openSettings(page: String? = nil, checkForUpdates: Bool = false) {
         if let process = settingsProcess, process.isRunning {
             NSRunningApplication(processIdentifier: process.processIdentifier)?.activate()
             return
@@ -177,7 +204,7 @@ final class Agent: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let url = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("FlitSettings") else { return }
         let process = Process()
         process.executableURL = url
-        process.arguments = page.map { ["--page", $0] } ?? []
+        process.arguments = (page.map { ["--page", $0] } ?? []) + (checkForUpdates ? ["--check-for-updates"] : [])
         do { try process.run(); settingsProcess = process } catch { NSLog("Flit: could not open settings: \(error.localizedDescription)") }
     }
 }

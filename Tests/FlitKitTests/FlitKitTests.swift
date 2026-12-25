@@ -127,3 +127,25 @@ final class FuzzyTests: XCTestCase {
         XCTAssertGreaterThan(Fuzzy.score("sv", "Switcher View")!, Fuzzy.score("sv", "disservice")!)
     }
 }
+
+final class UpdaterTests: XCTestCase {
+    func testVersionOrder() {
+        XCTAssertTrue(Updater.isNewer("1.0.1", than: "1.0"))
+        XCTAssertTrue(Updater.isNewer("1.0.10", than: "1.0.9"))
+        XCTAssertFalse(Updater.isNewer("1.0.9", than: "1.0.9"))
+        XCTAssertFalse(Updater.isNewer("1.0.9", than: "1.0.10"))
+    }
+    func testReadsRelease() throws {
+        func answer(_ name: String, _ url: String) -> Data {
+            Data(#"{"tag_name":"v1.0.7","assets":[{"name":"\#(name)","browser_download_url":"\#(url)"}]}"#.utf8)
+        }
+        XCTAssertEqual(try Updater.parse(answer("Flit.dmg", "https://example.com/Flit.dmg")),
+                       Updater.Release(version: "1.0.7", download: URL(string: "https://example.com/Flit.dmg")!))
+        XCTAssertThrowsError(try Updater.parse(answer("notes.txt", "https://example.com/notes.txt")))
+        XCTAssertThrowsError(try Updater.parse(answer("Flit.dmg", "http://example.com/Flit.dmg")))
+        XCTAssertThrowsError(try Updater.parse(Data("{}".utf8)))
+    }
+    func testRejectsAppsFromOtherDevelopers() {
+        XCTAssertThrowsError(try Updater.verify(URL(fileURLWithPath: "/System/Applications/Calculator.app"), version: "1.0"))
+    }
+}

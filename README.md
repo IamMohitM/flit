@@ -6,7 +6,7 @@ A free, open source window switcher for Mac. Press ⌘ Tab, see your windows, an
 - Search your windows by name
 - Close, minimise, hide or quit without leaving the switcher
 - Choose thumbnails, icons or a list
-- Small, with no dependencies and no internet connections
+- Small, with no dependencies. It goes online only to check for updates, when you ask it to
 
 ## Install
 
@@ -15,6 +15,10 @@ You need macOS 14 or later and a Mac with Apple silicon.
 1. [Download Flit](https://github.com/IamMohitM/flit/releases/latest/download/Flit.dmg), open it, drag Flit to your Applications folder and open it from there.
 2. Allow **Accessibility** when asked (macOS 27 calls it Device Control and Data Access). Flit needs it to see and switch windows.
 3. Allow **Screen Recording** if you want window previews. This one is optional.
+
+### Updates
+
+Choose **Check for Updates…** in the menu bar, or go to Settings > General. Flit downloads the new version, checks it is signed by the developer, and relaunches. You can also turn on a daily check there. It is off by default.
 
 ### Build it yourself
 

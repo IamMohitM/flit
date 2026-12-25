@@ -124,6 +124,8 @@ public struct AppRule: Codable, Equatable, Identifiable, Sendable {
 public struct General: Codable, Equatable, Sendable {
     public var launchAtLogin = false
     public var showMenuBarIcon = true
+    /// Off by default: Flit goes online only if you ask it to.
+    public var checkForUpdates = false
     public var thumbnails = true
     /// Seconds previews stay in memory after the switcher closes. Negative keeps them.
     public var keepPreviews = 20.0
